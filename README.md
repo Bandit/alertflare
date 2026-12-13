@@ -5,7 +5,7 @@ across a whole Cloudflare account. It covers:
 
 - blocked integrations, such as a webhook silently stopped by a WAF rule;
 - configuration changes;
-- new API tokens and logins from new IPs;
+- new API tokens, long-lived Artifacts repository tokens, and logins from new IPs;
 - denied Access logins;
 - DNS and SSL drift.
 
@@ -16,7 +16,8 @@ still alive.
 - Daily digest: at the hour you set in the daily cron (see §3), grouped by severity and then by zone.
 - Tunnel check every 5 minutes: one urgent email when a tunnel has been down
   for 5 minutes, one when it recovers. Short blips only show up in the digest.
-- Hourly urgent check: API tokens and account members. It sends only when
+- Hourly urgent check: API tokens, long-lived Artifacts write tokens and
+  account members. It sends only when
   something new happens and never repeats an item.
 - Weekly heartbeat on Monday: totals per collector and per zone, plus any
   collector failures.
@@ -64,6 +65,7 @@ These are **not** available natively on Free or Pro, so alertflare covers them:
 | `audit-logs` | daily + hourly (urgent only); dashboard logins are not in account audit logs (see §9) | Audit Logs **v2** `GET /accounts/{id}/logs/audit` (GA since 2026‑03; all plans; 18-month retention) | ✅ | ✅ |
 | `login-activity` | daily + hourly (urgent bursts only) | GraphQL `httpRequestsAdaptiveGroups`: POSTs to `LOGIN_PATHS` that **reached the origin** | ✅ (no ASN on Free, so grouped by country; 31 days of history) | ✅ |
 | `tokens` | daily + hourly (urgent only) | `GET /user/tokens` (metadata only) | ✅ | ✅ |
+| `artifact-tokens` | daily + hourly (urgent only) | `GET /accounts/{id}/artifacts/namespaces`, `…/{ns}/repos`, `…/{ns}/repos/{repo}/tokens?state=active` (metadata only) | ✅ | ✅ |
 | `domains` | daily | `GET /zones` (all statuses), `GET /zones/{id}/dnssec`, `GET /accounts/{id}/registrar/registrations`, plus a public registry lookup per domain (RDAP, or WHOIS on TCP 43 for `.nz`) | ✅ | ✅ |
 | `access` | daily | `GET /accounts/{id}/access/logs/access_requests` | ✅ (Zero Trust Free keeps only **24 h** of logs) | ✅ |
 | `inventory` | daily | `GET /zones/{id}/dns_records`, `GET /zones/{id}/settings` (one call for all settings) | ✅ | ✅ |
@@ -119,6 +121,7 @@ Go to Dashboard → My Profile → API Tokens → **Create Token** → *Create C
 | Zone | **Zone Settings** | Read | inventory | Reads the SSL/TLS mode, minimum TLS version, HSTS and Always Use HTTPS. |
 | Account | **Registrar: Domains** | Read | domains | *Optional.* Expiry, auto-renew, transfer lock and status for domains registered at Cloudflare. Without it, that part is skipped. Don't tick *Admin*. |
 | Account | **Cloudflare Tunnel** | Read | tunnels | Tunnel status. Without it the API returns an *empty list*, not an error, so alertflare reports a failure if tunnels it knew about vanish. Don't tick *Edit*. |
+| Account | **Artifacts** | Read | artifact-tokens | *Optional.* Lists Artifacts repos and their Git tokens' scope and expiry (never token values), so long-lived tokens are reported. Without it, the collector is skipped. Don't tick *Edit*. |
 | User | **API Tokens** | Read | tokens | *Optional.* Token metadata (names, permissions, status, expiry; never token values), so new or changed tokens are reported. Without it, the collector is skipped. Don't tick *Edit*. |
 
 - **Account Resources:** *Include → your account* only.
@@ -367,6 +370,8 @@ npm run typecheck
 | `LOGIN_HOME_COUNTRIES` | | Comma-separated country codes (e.g. `GB`) never reported as "new country". Leave empty to rely on what alertflare has learned. |
 | `REGISTRY_LOOKUPS` | `true` | Look up each domain at its registry (RDAP or WHOIS) for the delegation (hijack) check. Sends only domain names, which are public, to the registries. |
 | `DOMAIN_EXPIRY_WARN_DAYS` | `30` | Warn this many days before a domain expires when auto-renew isn't on (urgent within 7 days regardless). |
+| `ARTIFACTS_TOKEN_MAX_HOURS` | `24` | Artifacts repository tokens valid for longer than this are reported: write tokens as `urgent`, read tokens as `warning`. Builds create tokens valid for an hour or less. |
+| `ARTIFACTS_MAX_REPOS_PER_RUN` | `10` | Repos whose tokens are checked per run (one API call each). With more repos, runs take turns through them. |
 | `TUNNEL_DOWN_GRACE_MINUTES` | `5` | How long a tunnel must be down before the urgent alert. Shorter outages only appear in the daily digest. |
 | `MAX_ZONES_PER_RUN` | `10` | Inventory zones checked per daily run. Zones rotate (see §8). |
 
@@ -447,12 +452,20 @@ across `/`. See `DEFAULT_IGNORE_PATHS` in `src/config.ts`.
   Version ×2, Create Worker Deployment ×2, …". Each daily run continues from
   where the previous one stopped, so nothing is counted twice.
 - These are `urgent` and are also sent by the hourly check:
-  - creating or changing an API token;
+  - creating or changing an API token (Artifacts repository tokens, which
+    builds create on every push, are `info` instead);
   - member or role changes.
 - `warning`: changes to WAF, rulesets, Access and tunnels.
 - `info`: everything else.
 - Login detection (new IP, failed login) is implemented, but it never fires in
   practice, because account audit logs don't contain dashboard logins (see §9).
+
+**Artifacts repository tokens:** builds create a short-lived token on every
+push, so the audit-log entries for them are only rolled up in the daily
+digest. The `artifact-tokens` collector checks the tokens themselves instead.
+An active token valid for longer than `ARTIFACTS_TOKEN_MAX_HOURS` (24 h) is
+reported once: `urgent` if it can push, `warning` if it can only clone.
+Revoked and expired tokens are ignored.
 
 **Access:** denied logins are grouped by application, identity and country.
 A group with 10 or more denials becomes `warning`.
@@ -542,6 +555,7 @@ API calls per daily run, with N zones:
 | Zones list | 1 |
 | Audit logs | 1–3 |
 | Access | 1 |
+| Artifacts tokens | 1, plus 1 per namespace, plus 1 per repo for up to `ARTIFACTS_MAX_REPOS_PER_RUN` repos |
 | Security events | about 1 per 10 zones, plus 1 per 10 zones for the weekly capability check |
 | Inventory | 2 per zone, for up to `MAX_ZONES_PER_RUN` zones |
 

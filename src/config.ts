@@ -132,6 +132,10 @@ export interface Config {
   /** audit entries whose description contains any of these are ignored */
   auditIgnore: string[];
   auditIncludeSystem: boolean;
+  /** Artifacts repository tokens living longer than this are reported. */
+  artifactsTokenMaxHours: number;
+  /** Repos whose tokens are checked per run (one request each). */
+  artifactsMaxReposPerRun: number;
 }
 
 function list(v: unknown): string[] {
@@ -209,5 +213,7 @@ export function loadConfig(env: Env): Config {
       ...list(env.AUDIT_EXTRA_IGNORE),
     ],
     auditIncludeSystem: bool(env.AUDIT_INCLUDE_SYSTEM),
+    artifactsTokenMaxHours: num(env.ARTIFACTS_TOKEN_MAX_HOURS, 24),
+    artifactsMaxReposPerRun: Math.max(1, num(env.ARTIFACTS_MAX_REPOS_PER_RUN, 10)),
   };
 }

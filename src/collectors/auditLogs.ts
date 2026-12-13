@@ -75,13 +75,22 @@ const MAX_IPS_PER_ACTOR = 30;
 
 type Category = "token" | "member" | "login" | "security" | "dns" | "tunnel" | "access" | "other";
 
+/**
+ * "<product>/<type>" prefixes of tokens that are not account credentials,
+ * so they don't count as the urgent "token" category. Artifacts repository
+ * tokens are scoped to one repo and are minted by builds on every push;
+ * they stay in the daily digest as an info rollup.
+ */
+const SCOPED_TOKEN_RESOURCES = ["artifacts/"];
+
 export function categorise(e: AuditEntry): Category {
   const hay = [e.resource?.type, e.resource?.product, e.action?.description, e.raw?.uri]
     .filter(Boolean)
     .join(" ")
     .toLowerCase();
   if (/\b(login|log in|sign.?in|sso_login|logout)\b|sso_login/.test(hay)) return "login";
-  if (/token/.test(hay)) return "token";
+  const res = `${e.resource?.product ?? ""}/${e.resource?.type ?? ""}`.toLowerCase();
+  if (/token/.test(hay) && !SCOPED_TOKEN_RESOURCES.some((p) => res.startsWith(p))) return "token";
   if (/member|invite|\brole|membership|user_group|account_user/.test(hay)) return "member";
   if (/access|zero.?trust|identity.?provider|\bidp\b/.test(hay)) return "access";
   if (/tunnel|cfd_tunnel|cloudflared/.test(hay)) return "tunnel";

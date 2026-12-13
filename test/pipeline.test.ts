@@ -38,6 +38,7 @@ function fakeApi(overrides: Partial<Record<string, Handler>> = {}) {
     if (url.includes("/user/tokens/verify")) return route("verify", () => jsonResponse({ success: true, errors: [], result: { id: tokensFixture.result[0]!.id, status: "active" } }));
     if (url.includes("/user/tokens")) return route("tokens", () => jsonResponse(tokensFixture));
     if (url.includes("/registrar/")) return route("registrar", () => jsonResponse({ success: false, errors: [{ code: 10000, message: "Authentication error" }], result: null }, 403));
+    if (url.includes("/artifacts/")) return route("artifacts", () => jsonResponse({ success: true, errors: [], result: [], result_info: {} }));
     if (url.includes("/dnssec")) return route("dnssec", () => jsonResponse({ success: true, errors: [], result: { status: "disabled" } }));
     if (url.includes("/zones?")) return route("zones", () => jsonResponse(zonesFixture));
     return jsonResponse({ success: false, errors: [{ code: 7003, message: "no route" }] }, 404);

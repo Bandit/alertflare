@@ -102,6 +102,21 @@ describe("noise reduction (shapes seen on a live account)", () => {
     expect(stats.ignored).toBe(2);
   });
 
+  it("rolls Artifacts repository tokens into the daily digest instead of an urgent alert", () => {
+    const repoToken = (id: string) =>
+      mk(id, "Create a repository token", "artifacts", "user", {
+        resource: { product: "artifacts", type: "namespaces.tokens", id: "default" },
+      });
+    const apiToken = mk("t", "Create API token", "user", "user", { resource: { product: "user", type: "tokens" } });
+    expect(categorise(repoToken("r1"))).toBe("other");
+    expect(categorise(apiToken)).toBe("token");
+    const hourly = processEntries([repoToken("r1"), repoToken("r2")], { loginIps: {} }, { ...opts, urgentOnly: true });
+    expect(hourly.findings).toHaveLength(0);
+    const daily = processEntries([repoToken("r1"), repoToken("r2")], { loginIps: {} }, opts);
+    expect(daily.findings).toHaveLength(1);
+    expect(daily.findings[0]).toMatchObject({ severity: "info", summary: "owner@example.test: 2 artifacts changes" });
+  });
+
   it("keeps readable resource ids but truncates random ones", () => {
     expect(shortId("http_request_firewall_custom")).toBe("http_request_firewall_custom");
     expect(shortId("b6e6130c4d2e4f1a9c3b2a1d0e9f8a7b")).toBe("b6e6130c…");

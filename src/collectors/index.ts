@@ -1,4 +1,5 @@
 import type { Collector } from "../types";
+import { artifactTokens } from "./artifactTokens";
 import { auditLogs } from "./auditLogs";
 import { securityEvents } from "./securityEvents";
 import { access } from "./access";
@@ -19,4 +20,4 @@ import { tunnels, tunnelSummary } from "./tunnels";
  * emails on every state flip: `tunnels` polls every 5 minutes and alerts
  * only on sustained outages; `tunnel-summary` rolls flapping into the digest.
  */
-export const COLLECTORS: Collector[] = [tunnels, auditLogs, tokens, securityEvents, loginActivity, access, tunnelSummary, domains, inventory];
+export const COLLECTORS: Collector[] = [tunnels, auditLogs, tokens, securityEvents, loginActivity, access, tunnelSummary, domains, artifactTokens, inventory];
