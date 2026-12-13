@@ -54,3 +54,5 @@ with `--no-verify`, and don't loosen the denylist to get a commit through.
 - Verify Cloudflare datasets, endpoints and fields against current docs or
   the live API before relying on them, and say when something is unverified.
 - `npm test` and `npm run typecheck` must pass before committing.
+- Commit straight to `main`; don't create feature branches or pull requests
+  for this project.
